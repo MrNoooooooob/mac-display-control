@@ -24,6 +24,36 @@ static BOOL displayIsOnline(CGDirectDisplayID id) {
     return NO;
 }
 
+// MonitorPanel's manager supplies the fully enumerated display objects.
+// A direct initializer is retained as a fallback for OS versions without it.
+static id lookupDisplay(CGDirectDisplayID displayID) {
+    SEL idSelector = NSSelectorFromString(@"displayID");
+    Class managerClass = NSClassFromString(@"MPDisplayMgr");
+    SEL shared = NSSelectorFromString(@"sharedMgr");
+    SEL displaysSelector = NSSelectorFromString(@"displays");
+    id manager = nil;
+    if (managerClass && [managerClass respondsToSelector:shared])
+        manager = ((id (*)(id, SEL))objc_msgSend)((id)managerClass, shared);
+    if (!manager && managerClass)
+        manager = [[managerClass alloc] init];
+    if (manager && [manager respondsToSelector:displaysSelector]) {
+        NSArray *displays = ((id (*)(id, SEL))objc_msgSend)(manager, displaysSelector);
+        for (id display in displays) {
+            if ([display respondsToSelector:idSelector] &&
+                ((int (*)(id, SEL))objc_msgSend)(display, idSelector) == (int)displayID)
+                return display;
+        }
+    }
+    Class displayClass = NSClassFromString(@"MPDisplay");
+    SEL initializer = NSSelectorFromString(@"initWithCGSDisplayID:");
+    if (!displayClass || ![displayClass instancesRespondToSelector:initializer]) return nil;
+    id allocated = ((id (*)(id, SEL))objc_msgSend)((id)displayClass, @selector(alloc));
+    id display = ((id (*)(id, SEL, int))objc_msgSend)(allocated, initializer, (int)displayID);
+    if (![display respondsToSelector:idSelector] ||
+        ((int (*)(id, SEL))objc_msgSend)(display, idSelector) != (int)displayID) return nil;
+    return display;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 3) return fail("Usage: mdc-hdr-helper status|on|off <CGDisplayID>", 2);
@@ -49,24 +79,18 @@ int main(int argc, const char *argv[]) {
         if (!framework) return fail("MonitorPanel unavailable on this macOS version", 5);
 
         Class cls = NSClassFromString(@"MPDisplay");
-        SEL init = NSSelectorFromString(@"initWithCGSDisplayID:");
         SEL hasHDR = NSSelectorFromString(@"hasHDRModes");
         SEL current = NSSelectorFromString(@"preferHDRModes");
         SEL setHDR = NSSelectorFromString(@"setPreferHDRModes:");
-        if (!cls || ![cls instancesRespondToSelector:init] ||
+        if (!cls ||
             ![cls instancesRespondToSelector:hasHDR] ||
             ![cls instancesRespondToSelector:current] ||
             ![cls instancesRespondToSelector:setHDR])
             return fail("MonitorPanel selectors are unsupported", 5);
 
         @try {
-            id allocated = ((id (*)(id, SEL))objc_msgSend)((id)cls, @selector(alloc));
-            id display = ((id (*)(id, SEL, int))objc_msgSend)(allocated, init, (int)displayID);
-            if (!display) return fail("Failed to open physical display", 5);
-            SEL actualDisplayID = NSSelectorFromString(@"displayID");
-            if (![display respondsToSelector:actualDisplayID] ||
-                ((int (*)(id, SEL))objc_msgSend)(display, actualDisplayID) != (int)displayID)
-                return fail("MonitorPanel display identity does not match", 5);
+            id display = lookupDisplay(displayID);
+            if (!display) return fail("MonitorPanel could not resolve the selected physical monitor", 5);
             BOOL supported = ((BOOL (*)(id, SEL))objc_msgSend)(display, hasHDR);
             if (!supported) { puts("unsupported"); return 0; }
             BOOL wasEnabled = ((BOOL (*)(id, SEL))objc_msgSend)(display, current);
@@ -77,14 +101,23 @@ int main(int argc, const char *argv[]) {
             BOOL target = [operation isEqualToString:@"on"];
             if (wasEnabled != target) {
                 ((void (*)(id, SEL, BOOL))objc_msgSend)(display, setHDR, target);
-                usleep(300000);
             }
-            // Recreate the object so we do not rely on an obsolete cached value.
-            id refreshedAlloc = ((id (*)(id, SEL))objc_msgSend)((id)cls, @selector(alloc));
-            id refreshed = ((id (*)(id, SEL, int))objc_msgSend)(refreshedAlloc, init, (int)displayID);
-            if (!refreshed) return fail("Unable to confirm HDR state", 6);
-            BOOL confirmed = ((BOOL (*)(id, SEL))objc_msgSend)(refreshed, current);
-            if (confirmed != target) return fail("macOS did not accept HDR state", 6);
+            // Let the display server and MonitorPanel process asynchronous
+            // reconfiguration. Never force a different resolution or Hz.
+            BOOL confirmed = NO;
+            BOOL verified = NO;
+            for (int attempt = 0; attempt < 12; ++attempt) {
+                [[NSRunLoop currentRunLoop] runUntilDate:
+                    [NSDate dateWithTimeIntervalSinceNow:0.25]];
+                if (!displayIsOnline(displayID) ||
+                    CGDisplayMirrorsDisplay(displayID) != kCGNullDirectDisplay)
+                    return fail("Display changed or became mirrored during HDR switch", 6);
+                id refreshed = lookupDisplay(displayID);
+                if (!refreshed) continue;
+                confirmed = ((BOOL (*)(id, SEL))objc_msgSend)(refreshed, current);
+                if (confirmed == target) { verified = YES; break; }
+            }
+            if (!verified) return fail("macOS did not confirm HDR switch within 3 seconds", 6);
             puts(confirmed ? "on" : "off");
             return 0;
         } @catch (NSException *exception) {
