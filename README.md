@@ -1,4 +1,4 @@
-# Mac Display Control v1.1.0-beta · by MrNoooooooob
+# Mac Display Control v1.1.2-beta · by MrNoooooooob
 
 <p align="center"><img src="Resources/AppIcon.png" width="144" alt="Mac Display Control App-Icon"></p>
 
@@ -10,8 +10,8 @@
 - Optionaler, standardmäßig ausgeschalteter Schalter **HDR beim Start/Aufwachen automatisch aktivieren** pro Monitor.
 - Zusätzlich in der Menüleiste: **HDR direkt aktivieren/deaktivieren**.
 - Die Umschaltung nutzt einen isolierten, zur Laufzeit geladenen privaten macOS-MonitorPanel-Hilfsprozess. Ein nachträglicher Readback prüft den Erfolg.
-- Nur für native, ungespiegelte externe Displays und aktuell angebotene HDR-Modi; keine erzwungene Änderung von Auflösung oder Hertz.
-- Keine verifizierte HDR-Ausgabe unter der virtuellen machidpi-HiDPI-Spiegelung; daher dort gesperrt.
+- HDR-Schaltung erfolgt im nativen Modus. Eigene virtuelle HiDPI-Spiegelung wird kurz gelöst und anschließend mit dem vorherigen Modus wiederhergestellt; keine erzwungene Änderung von Auflösung oder Hertz.
+- Keine verifizierte HDR-Ausgabe unter virtueller HiDPI-Spiegelung. Nach der Wiederherstellung wird der HDR-Schalter erneut lesend geprüft.
 - Private Schnittstelle kann mit macOS-Updates brechen; keine App-Store-Kompatibilität zugesichert.
 
 ## Funktionen der bisherigen 1.0-Quellcode-Vorschau

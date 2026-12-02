@@ -1,3 +1,8 @@
+## v1.1.2-beta – HDR/HiDPI transition (experimental)
+- Temporarily pause owned mirror, request native HDR, restore prior rung and read back HDR status.
+- Immediate opt-in activation and bounded retries for busy display.
+- Preserve app icon; no changes to foreign mirrors.
+
 ## v1.1.0-beta – Direct HDR (in development)
 - Direct native HDR on/off button and menu bar action
 - Read back system HDR switch after action; report failure

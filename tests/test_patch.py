@@ -111,7 +111,11 @@ with tempfile.TemporaryDirectory() as tmp:
         'dashboardSetNativeHDR(uuid: String, enabled: Bool)',
         'NativeHDRController.setEnabled(enabled, displayID: nativeID)',
         'nativeHDRState: nativeHDRState(for: physical)',
-        'nativeHDRCanToggle: session == nil',
+        'nativeHDRCanToggle: !foreignMirror',
+        'waitForNativeHDR(uuid:',
+        'verifyRestoredHDR(uuid:',
+        'if restore { hidpi.disable(physicalID: display.id) }',
+        '&& !nativeHDROperations.contains(display.uuid)',
         'ui.model.setNativeHDR =',
     ]:
         assert marker in a, marker

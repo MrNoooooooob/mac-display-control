@@ -518,7 +518,7 @@ private struct DashboardView: View {
             }
 
             Text(panel.isEnabled || panel.isExternallyMirrored
-                 ? "Virtuelle HiDPI-Spiegelung ist aktiv. Eine echte HDR-Pipeline ist hier nicht bestätigt; die direkte HDR-Umschaltung bleibt zum Schutz deaktiviert."
+                 ? "Bei eigener HiDPI-Spiegelung wird HiDPI kurz pausiert, HDR nativ geschaltet und der vorherige Modus wiederhergestellt. Das Bild kann kurz schwarz werden. Fremde Spiegelungen werden nicht verändert."
                  : "Der native macOS-HDR-Schalter kann für diesen Monitor direkt gesetzt und anschließend ausgelesen werden. Voraussetzung: macOS bietet HDR im aktuellen Anzeigemodus an.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -537,13 +537,13 @@ private struct DashboardView: View {
                     .buttonStyle(.bordered)
             }
 
-            Toggle("HDR beim Start/Aufwachen automatisch aktivieren (nur nativ)", isOn: Binding(
+            Toggle("HDR jetzt und nach Start/Aufwachen automatisch aktivieren", isOn: Binding(
                 get: { HDRAutomation.enabled(for: panel.id) },
                 set: { model.setAutoHDR?(panel.id, $0) }
             ))
             .toggleStyle(.switch)
             .font(.subheadline)
-            Text("Standardmäßig aus. Ohne eigene Freigabe ändert die App HDR nicht automatisch.")
+            Text("Standardmäßig aus. Bei eigener Spiegelung kann das Bild kurz aussetzen; HDR-Ausgabe nach HiDPI ist nicht garantiert.")
                 .font(.caption).foregroundStyle(.secondary)
 
             Text("HDR-Diagnose: " + panel.nativeHDRDetail)

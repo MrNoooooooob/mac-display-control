@@ -32,7 +32,7 @@ enum NativeHDRController {
 
     private static func execute(action: String, displayID: CGDirectDisplayID) -> NativeHDRResponse {
         guard CGDisplayIsBuiltin(displayID) == 0,
-              CGDisplayMirrorsDisplay(displayID) == kCGNullDirectDisplay else {
+              (action == "status" || CGDisplayMirrorsDisplay(displayID) == kCGNullDirectDisplay) else {
             return NativeHDRResponse(state: .unavailable, detail: "Nur ungespiegelte externe Monitore")
         }
         guard let helper = Bundle.main.executableURL?.deletingLastPathComponent()

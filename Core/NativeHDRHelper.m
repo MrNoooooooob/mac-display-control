@@ -71,7 +71,8 @@ int main(int argc, const char *argv[]) {
             return fail("Display unavailable or built-in", 3);
         // Never switch an externally mirrored display. The app also checks
         // sessions it owns (whose master may not be reported as a slave).
-        if (CGDisplayMirrorsDisplay(displayID) != kCGNullDirectDisplay)
+        if (![operation isEqualToString:@"status"] &&
+            CGDisplayMirrorsDisplay(displayID) != kCGNullDirectDisplay)
             return fail("Mirrored display: HDR control refused", 4);
 
         void *framework = dlopen("/System/Library/PrivateFrameworks/MonitorPanel.framework/MonitorPanel",

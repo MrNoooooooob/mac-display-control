@@ -41,8 +41,10 @@ replace_one(
                 action: #selector(toggleNativeHDRFromMenu(_:)), keyEquivalent: "")
             hdrControl.target = self
             hdrControl.representedObject = monitor.uuid
-            hdrControl.isEnabled = (actualHDR == .on || actualHDR == .off)
+            hdrControl.isEnabled = (hidpi.sessions[monitor.id] != nil
+                || CGDisplayMirrorsDisplay(monitor.id) == kCGNullDirectDisplay)
                 && !nativeHDROperations.contains(monitor.uuid)
+                && !refreshChangesInProgress.contains(monitor.uuid)
                 && !hidpi.pending.contains(monitor.id)
             menu.addItem(hdrControl)
 '''
@@ -71,7 +73,7 @@ replace_one(
                     self.nativeHDRPending.remove(uuid)
                     let stillPresent = Displays.external(excluding: self.hidpi.virtualIDs)
                         .contains { $0.uuid == uuid && $0.id == nativeID }
-                    guard stillPresent else { return }
+                    guard stillPresent, !self.nativeHDROperations.contains(uuid) else { return }
                     self.nativeHDRStates[uuid] = result.state
                     self.nativeHDRDetails[uuid] = result.detail
                     self.nativeHDRPollAt[uuid] = Date()
@@ -82,32 +84,116 @@ replace_one(
         return nativeHDRStates[uuid] ?? .unavailable
     }
 
+    private func hdrNotice(_ uuid: String, _ detail: String) {
+        nativeHDRDetails[uuid] = detail
+        dashboard?.model.lastNotice = detail
+        health.record(.note, id: uuid, message: detail)
+        rebuildMenu()
+    }
+
     private func dashboardSetNativeHDR(uuid: String, enabled: Bool) {
         guard let display = Displays.external(excluding: hidpi.virtualIDs)
-                .first(where: { $0.uuid == uuid }) else { return }
-        guard hidpi.sessions[display.id] == nil,
-              CGDisplayMirrorsDisplay(display.id) == kCGNullDirectDisplay,
+                .first(where: { $0.uuid == uuid }),
               !hidpi.pending.contains(display.id),
               !refreshChangesInProgress.contains(uuid),
-              !nativeHDROperations.contains(uuid) else {
-            dashboard?.model.lastNotice = "HDR nicht während HiDPI-Spiegelung oder Bildratenwechsel umschalten."
-            updateDashboard()
+              !nativeHDROperations.contains(uuid) else { return }
+        let session = hidpi.sessions[display.id]
+        guard session != nil || CGDisplayMirrorsDisplay(display.id) == kCGNullDirectDisplay else {
+            hdrNotice(uuid, "Fremde Spiegelung aktiv – HDR nicht verändert.")
             return
         }
+        // Keep the original preferences. Reconcile is interlocked during
+        // this transaction; a reconnect can still restore the saved mode.
         nativeHDROperations.insert(uuid)
-        let nativeID = display.id
+        nativeHDRPollAt.removeValue(forKey: uuid)
+        nativeHDRStates.removeValue(forKey: uuid)
+        hdrConfirmations.removeValue(forKey: uuid)
+        let oldRung = session?.currentRung
+        let oldHz = CGDisplayCopyDisplayMode(display.id)?.refreshRate ?? display.refreshRate
+        let restore = session != nil
+        if restore { hidpi.disable(physicalID: display.id) }
+        hdrNotice(uuid, restore ? "HiDPI kurz pausiert – HDR wird nativ aktiviert …" : "HDR wird nativ geschaltet …")
+        waitForNativeHDR(uuid: uuid, enabled: enabled, restore: restore,
+                         rung: oldRung, oldHz: oldHz, remaining: 12)
+    }
+
+    private func waitForNativeHDR(uuid: String, enabled: Bool, restore: Bool,
+                                  rung: Rung?, oldHz: Double, remaining: Int) {
+        guard nativeHDROperations.contains(uuid) else { return }
+        guard let fresh = Displays.external(excluding: hidpi.virtualIDs)
+                .first(where: { $0.uuid == uuid }),
+              CGDisplayMirrorsDisplay(fresh.id) == kCGNullDirectDisplay,
+              !hidpi.pending.contains(fresh.id) else {
+            if remaining > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    self?.waitForNativeHDR(uuid: uuid, enabled: enabled, restore: restore,
+                        rung: rung, oldHz: oldHz, remaining: remaining - 1)
+                }
+            } else {
+                finishHDRChange(uuid: uuid, result: NativeHDRResponse(state: .error,
+                    detail: "Monitor wurde nicht rechtzeitig ungespiegelt."),
+                    restore: restore, rung: rung, oldHz: oldHz)
+            }
+            return
+        }
+        let nativeID = fresh.id
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = NativeHDRController.setEnabled(enabled, displayID: nativeID)
             DispatchQueue.main.async { [weak self] in
+                self?.finishHDRChange(uuid: uuid, result: result, restore: restore,
+                                      rung: rung, oldHz: oldHz)
+            }
+        }
+    }
+
+    private func finishHDRChange(uuid: String, result: NativeHDRResponse,
+                                 restore: Bool, rung: Rung?, oldHz: Double) {
+        nativeHDRStates[uuid] = result.state
+        nativeHDRPollAt[uuid] = Date()
+        if restore {
+            // Restore the exact previous rung, even after HDR failure.
+            // No forced Hz change: report a system-selected change instead.
+            restoreHiDPISafely(uuid: uuid, rung: rung)
+            hdrNotice(uuid, "Nativ: \(result.detail). HiDPI wird wiederhergestellt …")
+            verifyRestoredHDR(uuid: uuid, nativeResult: result, oldHz: oldHz, remaining: 16)
+        } else {
+            nativeHDROperations.remove(uuid)
+            hdrNotice(uuid, result.detail)
+        }
+    }
+
+    private func verifyRestoredHDR(uuid: String, nativeResult: NativeHDRResponse,
+                                   oldHz: Double, remaining: Int) {
+        guard let fresh = Displays.external(excluding: hidpi.virtualIDs)
+                .first(where: { $0.uuid == uuid }),
+              let session = hidpi.sessions[fresh.id],
+              CGDisplayMirrorsDisplay(fresh.id) == session.virtualID,
+              !hidpi.pending.contains(fresh.id) else {
+            if remaining > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    self?.verifyRestoredHDR(uuid: uuid, nativeResult: nativeResult,
+                        oldHz: oldHz, remaining: remaining - 1)
+                }
+            } else {
+                nativeHDROperations.remove(uuid)
+                hdrNotice(uuid, "Nativ: \(nativeResult.detail). HiDPI-Wiederherstellung nicht bestätigt; gespeichertes Profil bleibt erhalten.")
+            }
+            return
+        }
+        let physicalID = fresh.id
+        let measured = CGDisplayCopyDisplayMode(physicalID)?.refreshRate ?? fresh.refreshRate
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            // Read only: private helper refuses writes on mirrored displays.
+            let after = NativeHDRController.status(displayID: physicalID)
+            DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.nativeHDROperations.remove(uuid)
-                self.nativeHDRStates[uuid] = result.state
-                self.nativeHDRDetails[uuid] = result.detail
-                self.nativeHDRPollAt[uuid] = Date()
-                self.dashboard?.model.lastNotice = result.detail
-                self.health.record(.note, id: uuid, message:
-                    "HDR direkt: \(result.detail)")
-                self.rebuildMenu()
+                let stillMirrored = self.hidpi.sessions[physicalID] != nil
+                let hzNote = abs(measured - oldHz) >= 0.8 ? " Bildrate jetzt \(Int(measured.rounded())) Hz statt \(Int(oldHz.rounded())) Hz." : ""
+                let note = stillMirrored
+                    ? "HiDPI wiederhergestellt. Nativ: \(nativeResult.detail). Danach: \(after.detail). Kein Nachweis der HDR-Ausgabe." + hzNote
+                    : "HiDPI-Spiegelung hat sich während der Prüfung geändert."
+                self.hdrNotice(uuid, note)
             }
         }
     }
@@ -116,17 +202,26 @@ replace_one(
         guard let uuid = sender.representedObject as? String,
               let display = Displays.external(excluding: hidpi.virtualIDs)
                 .first(where: { $0.uuid == uuid }) else { return }
-        let state = nativeHDRState(for: display)
-        guard state == .on || state == .off else { return }
-        dashboardSetNativeHDR(uuid: uuid, enabled: state == .off)
+        dashboardSetNativeHDR(uuid: uuid, enabled: nativeHDRState(for: display) != .on)
     }
 
-    private func applyAutomaticNativeHDRIfAllowed() {
+    private func applyAutomaticNativeHDRIfAllowed(remaining: Int = 3) {
+        var waiting = false
         for display in Displays.external(excluding: hidpi.virtualIDs) {
             guard HDRAutomation.enabled(for: display.uuid) else { continue }
-            // dashboardSetNativeHDR enforces: native, unmirrored, no pending
-            // refresh or virtual session. Never change resolution/refresh.
-            dashboardSetNativeHDR(uuid: display.uuid, enabled: true)
+            if nativeHDROperations.contains(display.uuid) { continue }
+            if hidpi.pending.contains(display.id) || refreshChangesInProgress.contains(display.uuid) {
+                waiting = true
+                continue
+            }
+            if nativeHDRState(for: display) != .on {
+                dashboardSetNativeHDR(uuid: display.uuid, enabled: true)
+            }
+        }
+        if waiting && remaining > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                self?.applyAutomaticNativeHDRIfAllowed(remaining: remaining - 1)
+            }
         }
     }
 
@@ -168,6 +263,9 @@ replace_one(
                 HDRAutomation.setEnabled(enabled, for: uuid)
                 self?.health.record(.note, id: uuid, message:
                     enabled ? "HDR-Automatik aktiviert" : "HDR-Automatik deaktiviert")
+                if enabled {
+                    self?.dashboardSetNativeHDR(uuid: uuid, enabled: true)
+                }
                 self?.rebuildMenu()
             }
 '''
@@ -177,12 +275,11 @@ replace_one(
     '                hdrConfirmedByUser: hdrConfirmed(for: physical),\n',
     '''                hdrConfirmedByUser: hdrConfirmed(for: physical),
                 nativeHDRState: nativeHDRState(for: physical),
-                nativeHDRDetail: (session != nil || foreignMirror) ? "HDR-Umschaltung wegen aktiver Spiegelung gesperrt" : (nativeHDRDetails[physical.uuid] ?? "HDR-Abfrage läuft …"),
-                nativeHDRCanToggle: session == nil && !foreignMirror
+                nativeHDRDetail: foreignMirror ? "Fremde Spiegelung – keine Umschaltung" : (nativeHDRDetails[physical.uuid] ?? "HDR-Schalter bei HiDPI nicht direkt nachweisbar"),
+                nativeHDRCanToggle: !foreignMirror
                     && !hidpi.pending.contains(physical.id)
-                    && !nativeHDROperations.contains(physical.uuid)
-                    && (nativeHDRStates[physical.uuid] == .on
-                        || nativeHDRStates[physical.uuid] == .off),
+                    && !refreshChangesInProgress.contains(physical.uuid)
+                    && !nativeHDROperations.contains(physical.uuid),
 '''
 )
 
@@ -197,6 +294,17 @@ s = s.replace(auto_anchor, auto_anchor +
             self?.applyAutomaticNativeHDRIfAllowed()
         }
 ''')
+
+# Prevent reconcile and simultaneous dashboard mode changes from interfering.
+replace_one('            && enableRetries.allows(display.uuid)\n',
+            '            && enableRetries.allows(display.uuid)\n            && !nativeHDROperations.contains(display.uuid)\n')
+for method in ['dashboardSetHiDPI(uuid: String, enabled: Bool)',
+               'dashboardSetRung(uuid: String, rung: Rung)',
+               'dashboardSetRefreshRate(uuid: String, hz: Int)']:
+    anchor = '    private func ' + method + ' {\n'
+    replace_one(anchor, anchor + '        guard !nativeHDROperations.contains(uuid) else { return }\n')
+replace_one('            toggle.isEnabled = !externalMirror\n',
+            '            toggle.isEnabled = !externalMirror && !nativeHDROperations.contains(display.uuid)\n')
 
 path.write_text(s)
 print("Integrated direct native HDR menu action, dashboard callback and readback.")
