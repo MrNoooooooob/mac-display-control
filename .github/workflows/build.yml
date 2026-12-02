@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +43,9 @@ jobs:
           /tmp/profile-tests
           swiftc Core/DisplayStabilityPolicy.swift Core/DisplayProfiles.swift Core/DisplayHealth.swift Core/NativeDisplayEngine.swift Core/ProfileAutomation.swift Core/ReleaseVersion.swift tests/CoreEngineTests.swift -o /tmp/core-tests
           /tmp/core-tests
+          swiftc Core/HDRAutomation.swift tests/HDRAutomationTests.swift -o /tmp/mdc-hdr-automation-tests
+          /tmp/mdc-hdr-automation-tests
+          swiftc -frontend -parse Core/NativeHDRController.swift
 
       - name: Build signed ad-hoc macOS app (arm64)
         run: bash build.command
