@@ -1,11 +1,21 @@
-# Mac Display Control 1.0.0 — Source Preview
+# Mac Display Control v1.1.0-beta – Direct HDR Control (experimental)
 
-© 2026 **MrNoooooooob**
+© 2026 MrNoooooooob
 
-Dieses Paket führt die bisher geplanten Funktionen in einer macOS-App zusammen: Anzeige von HiDPI, Hz und manuell bestätigtem HDR-Schalter in der Menüleiste; Stabilitätsprofile für 120/144/240 Hz, gespeicherte und opt-in automatische Profile; Display Health; ein nur lesendes HDR/HiDPI-Lab; Liquid-Glass-Dashboard und manuelle Update-Prüfung.
+## Neue Funktionen
+- **HDR direkt aktivieren/deaktivieren**: Ein Button in der App und ein Menüleisten-Eintrag versuchen den nativen macOS-HDR-Schalter umzulegen.
+- **Automatische HDR-Erkennung**: Native HDR-Schalterstatus-Abfrage über einen mitgelieferten MonitorPanel-Hilfsprozess.
+- **Bestätigte Rückmeldung**: Der Zustand wird nach dem Schalten erneut ausgelesen; ein fehlgeschlagener Wechsel wird als Fehler gemeldet.
+- **HDR-Automatik auf Wunsch**: Pro Monitor ausdrücklich einschaltbar; HDR nach Appstart oder Aufwachen aktivieren. Voreinstellung AUS.
+- **Sicherheitsregeln**: Keine Änderungen von Bildrate, Auflösung, SIP oder Systemberechtigungen; keine HDR-Umschaltung während virtueller HiDPI-Spiegelung, fremder Spiegelung oder laufender Bildratenwechsel.
+- **Diagnose**: HiDPI und HDR-Schalterstatus werden getrennt angezeigt.
 
-**Wichtige Einschränkungen:** Der virtuelle HiDPI-Betrieb nutzt weiterhin den MIT-lizenzierten machidpi-Kern von ac50. Dessen Spiegelung hat keine verifizierte HDR-Pipeline. `HDR ✓*` bezieht sich nur auf die manuelle Bestätigung des Schalters. Pinkes Flackern kann nicht automatisch erkannt oder nachweislich beseitigt werden.
+## Bekannte Einschränkungen
+- Nutzt die **private, undokumentierte** macOS MonitorPanel.framework. Apple kann diese in späteren macOS-Versionen ändern. Keine Garantie für App-Store-Zulassung.
+- HDR ist nur verfügbar, wenn macOS im **aktuellen nativen Anzeigemodus** HDR anbietet. Die App wechselt weder Bildrate noch Auflösung, um HDR zu erzwingen.
+- **Während virtueller machidpi-HiDPI-Spiegelung ist direkte HDR-Umschaltung gesperrt.** HDR-Ausgabe über den virtuellen Renderpfad ist nicht verifiziert.
+- Ein eingeschalteter HDR-Schalter bestätigt **nicht** das physische HDR-Signal am HDMI-Ausgang.
+- Beta-Quellcode. Erst nach erfolgreichem macOS-CI-Build und Tests mit echtem HDR-Monitor als installierbare Beta empfehlen.
 
-**Prüfstand:** Swift-Foundation-Tests, Patch- und Bash-Prüfungen durchgeführt; vollständiger macOS-Build und Gerätevalidierung noch ausstehend. Nicht als stabilen 1.0-GitHub-Release markieren, bevor diese bestanden sind.
-
-**macOS:** Apple Silicon mit macOS 26+. Der Quellcode wird mit `bash build.command` in eine `.app` gebaut. Ad-hoc signiert, nicht notarisiert. Die Original-MIT-Lizenz und Copyright-Hinweise sind beigefügt.
+## Lizenz
+Eigene HDR-Implementierung, Benutzeroberfläche und Module: © 2026 MrNoooooooob, MIT. Der verwendete virtuelle HiDPI-Kern stammt von ac50 (machidpi, MIT), Originalhinweise bleiben erhalten.
