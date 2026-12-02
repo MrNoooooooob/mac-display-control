@@ -1,8 +1,20 @@
-# Mac Display Control 1.0 · by MrNoooooooob
+# Mac Display Control v1.1.2-beta · by MrNoooooooob
+
+<p align="center"><img src="Resources/AppIcon.png" width="144" alt="Mac Display Control App-Icon"></p>
 
 **© 2026 MrNoooooooob** · SwiftUI für Apple Silicon (macOS 26+) · MIT
 
-## Funktionen der 1.0-Quellcode-Vorschau
+## Neue direkte HDR-Steuerung (experimentell)
+
+- Unter **HDR / HiDPI Lab** den nativen HDR-Zustand automatisch lesen, **HDR aktivieren** oder **HDR deaktivieren**.
+- Optionaler, standardmäßig ausgeschalteter Schalter **HDR beim Start/Aufwachen automatisch aktivieren** pro Monitor.
+- Zusätzlich in der Menüleiste: **HDR direkt aktivieren/deaktivieren**.
+- Die Umschaltung nutzt einen isolierten, zur Laufzeit geladenen privaten macOS-MonitorPanel-Hilfsprozess. Ein nachträglicher Readback prüft den Erfolg.
+- HDR-Schaltung erfolgt im nativen Modus. Eigene virtuelle HiDPI-Spiegelung wird kurz gelöst und anschließend mit dem vorherigen Modus wiederhergestellt; keine erzwungene Änderung von Auflösung oder Hertz.
+- Keine verifizierte HDR-Ausgabe unter virtueller HiDPI-Spiegelung. Nach der Wiederherstellung wird der HDR-Schalter erneut lesend geprüft.
+- Private Schnittstelle kann mit macOS-Updates brechen; keine App-Store-Kompatibilität zugesichert.
+
+## Funktionen der bisherigen 1.0-Quellcode-Vorschau
 
 - **Live-Menüleiste:** HiDPI 1×/2×, manuell bestätigter HDR-Schalter (`HDR ✓*`), gemessene Bildrate, kompakter Modus.
 - **Bildstabilität:** 120, 144, 240 Hz nur bei nativ angebotenen Modi; vor dem Umbau der Spiegelung erfolgt die Prüfung; nach Wechsel Bestätigung und Rückstellung, sofern die vorige Einstellung ermittelbar bleibt.

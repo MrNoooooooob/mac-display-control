@@ -2,8 +2,10 @@ name: macOS Build & Pre-Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/native-hdr-toggle']
     tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -35,12 +37,16 @@ jobs:
           bash -n publish-github.command
           bash -n publish-update.command
           python3 tests/test_patch.py
+          bash verify.command
           swiftc Core/DisplayStabilityPolicy.swift tests/StabilityPolicyTests.swift -o /tmp/stability-tests
           /tmp/stability-tests
           swiftc Core/DisplayProfiles.swift tests/DisplayProfileTests.swift -o /tmp/profile-tests
           /tmp/profile-tests
           swiftc Core/DisplayStabilityPolicy.swift Core/DisplayProfiles.swift Core/DisplayHealth.swift Core/NativeDisplayEngine.swift Core/ProfileAutomation.swift Core/ReleaseVersion.swift tests/CoreEngineTests.swift -o /tmp/core-tests
           /tmp/core-tests
+          swiftc Core/HDRAutomation.swift tests/HDRAutomationTests.swift -o /tmp/mdc-hdr-automation-tests
+          /tmp/mdc-hdr-automation-tests
+          swiftc -frontend -parse Core/NativeHDRController.swift
 
       - name: Build signed ad-hoc macOS app (arm64)
         run: bash build.command
@@ -53,6 +59,7 @@ jobs:
           test -x 'Mac Display Control.app/Contents/MacOS/MacDisplayControl'
           plutil -lint 'Mac Display Control.app/Contents/Info.plist'
           codesign --verify --deep 'Mac Display Control.app'
+          python3 tools/check_app_icon.py Resources/AppIcon.icns --app 'Mac Display Control.app'
           ditto -c -k --sequesterRsrc --keepParent 'Mac Display Control.app' "$ARCHIVE"
           test -s "$ARCHIVE"
           echo "Verified macOS asset: $ARCHIVE"

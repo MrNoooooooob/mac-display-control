@@ -26,6 +26,10 @@ struct DashboardPanel: Identifiable {
     let errorText: String?
     // User confirmation is session-local; it is NOT a hardware HDR measurement.
     let hdrConfirmedByUser: Bool
+    // Native macOS HDR switch, queried using MonitorPanel (not an HDMI HDR measurement).
+    let nativeHDRState: NativeHDRState
+    let nativeHDRDetail: String
+    let nativeHDRCanToggle: Bool
     let nativeModeAnalysis: String
 }
 
@@ -43,10 +47,12 @@ final class DashboardModel: ObservableObject {
     var setRefreshRate: ((String, Int) -> Void)?
     var setLogin: ((Bool) -> Void)?
     var setHDRConfirmed: ((String, Bool) -> Void)?
+    var setNativeHDR: ((String, Bool) -> Void)?
+    var setAutoHDR: ((String, Bool) -> Void)?
     var reload: (() -> Void)?
 
     func diagnosticText() -> String {
-        var lines = ["Mac Display Control \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Beta") · by MrNoooooooob", "HDR-Schalter: manuell bestätigt oder unbekannt; HDMI-HDR/EDR-Ausgabe nicht automatisch messbar", ""]
+        var lines = ["Mac Display Control \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Beta") · by MrNoooooooob", "Native HDR-Schalter über MonitorPanel lesbar/schaltbar, sofern macOS ihn anbietet; HDMI-HDR-Pixel weiterhin nicht messbar", ""]
         for p in panels {
             lines += [
                 "Display: \(p.name)",
@@ -56,9 +62,9 @@ final class DashboardModel: ObservableObject {
                 "Stabilitätsprofil: \(Int(p.panelHz.rounded()) == 120 ? "120 Hz aktiv" : "120 Hz empfohlen, falls angeboten")",
                 "HiDPI über virtuelle Spiegelung: \(p.isEnabled ? "Von dieser App gesteuert" : (p.isExternallyMirrored ? "Von anderer App gesteuert" : "Aus"))",
                 "Aktuell: \(p.logicalWidth)×\(p.logicalHeight) Punkte · \(p.renderWidth)×\(p.renderHeight) Renderpixel · \(String(format: "%.1f", p.backingScale))×",
-                "HDR-Schalter: \(p.hdrConfirmedByUser ? "durch Nutzer in macOS als eingeschaltet bestätigt" : "nicht bestätigt")",
+                "Native HDR-Schalter: \(p.nativeHDRState.description); virtuelle Bestätigung: \(p.hdrConfirmedByUser ? "ja*" : "nein")",
                 "HDR-Ausgabe: nicht automatisch nachweisbar; virtuelle HiDPI-Spiegelung unterstützt laut machidpi keine verifizierte HDR-Pipeline",
-                "Statusleiste: HiDPI \(p.backingScale >= 1.9 ? "2×" : "aus") · \(p.hdrConfirmedByUser ? "HDR ✓*" : "HDR ?") · \(Int(p.panelHz.rounded())) Hz",
+                "Statusleiste: HiDPI \(p.backingScale >= 1.9 ? "2×" : "aus") · \(p.nativeHDRState == .on ? "HDR ✓" : (p.hdrConfirmedByUser ? "HDR ✓*" : "HDR ?")) · \(Int(p.panelHz.rounded())) Hz",
                 "Spiegelungsquelle: \(p.isExternallyMirrored ? "extern – nicht durch diese App steuerbar" : (p.isEnabled ? "Mac Display Control" : "keine"))",
                 "Bildfehler (pinkes Flackern): nicht automatisch messbar; bei virtueller Spiegelung mit 240 Hz testweise 120 Hz im nativen Modus wählen und HiDPI danach neu aktivieren",
                 "Fehler: \(p.errorText ?? "keiner")", ""
@@ -282,13 +288,15 @@ private struct DashboardView: View {
             HStack(spacing: 10) {
                 statusPill(panel.backingScale >= 1.9 ? "HiDPI 2×" : "HiDPI aus",
                            symbol: "sparkles", good: panel.backingScale >= 1.9)
-                statusPill(panel.hdrConfirmedByUser ? "HDR ✓*" : "HDR ?",
-                           symbol: "sun.max", good: panel.hdrConfirmedByUser)
+                statusPill(panel.nativeHDRState == .on ? "HDR ✓" :
+                            (panel.nativeHDRState == .off ? "HDR aus" :
+                             (panel.hdrConfirmedByUser ? "HDR ✓*" : "HDR ?")),
+                           symbol: "sun.max", good: panel.nativeHDRState == .on)
                 statusPill("\(Int(panel.panelHz.rounded())) Hz",
                            symbol: "gauge", good: panel.panelHz >= 239)
                 Spacer(minLength: 0)
             }
-            Text("* HDR ✓ bedeutet: Du hast den HDR-Schalter für diesen Modus bestätigt. Die HDR-Ausgabe wird nicht automatisch gemessen; virtuelle Spiegelung kann sie einschränken.")
+            Text("HDR ✓ = nativ bestätigter macOS-Schalter. HDR ✓* = nur manuelle Bestätigung. HDMI-HDR-Ausgabe lässt sich damit nicht nachweisen.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -501,37 +509,66 @@ private struct DashboardView: View {
     private func hdrCard(for panel: DashboardPanel) -> some View {
         card {
             HStack {
-                Label("HDR & OLED", systemImage: "sun.max")
+                Label("HDR – Direktsteuerung", systemImage: "sun.max")
                     .font(.title3.bold())
                 Spacer()
-                Text(panel.hdrConfirmedByUser ? "MANUELL BESTÄTIGT*" : "NICHT BESTÄTIGT")
+                Text(panel.nativeHDRState.description.uppercased())
                     .font(.caption.bold())
-                    .foregroundStyle(panel.hdrConfirmedByUser ? .green : .orange)
+                    .foregroundStyle(panel.nativeHDRState == .on ? .green : .orange)
             }
+
             Text(panel.isEnabled || panel.isExternallyMirrored
-                 ? "Virtuelles HiDPI ist aktiv. Falls der HDR-Schalter in macOS noch eingeschaltet ist, kannst du das hier bestätigen. Das beweist nicht, dass die virtuelle machidpi-Spiegelung HDR-Pixel mit erweitertem Dynamikumfang ausgibt."
-                 : "Natives HDMI-Display. Prüfe unter Systemeinstellungen → Displays, ob Hochkontrastbild eingeschaltet ist, und bestätige den aktuellen Modus hier.")
+                 ? "Bei eigener HiDPI-Spiegelung wird HiDPI kurz pausiert, HDR nativ geschaltet und der vorherige Modus wiederhergestellt. Das Bild kann kurz schwarz werden. Fremde Spiegelungen werden nicht verändert."
+                 : "Der native macOS-HDR-Schalter kann für diesen Monitor direkt gesetzt und anschließend ausgelesen werden. Voraussetzung: macOS bietet HDR im aktuellen Anzeigemodus an.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Toggle("HDR-Schalter in macOS ist eingeschaltet (manuell bestätigt)", isOn: Binding(
-                get: { panel.hdrConfirmedByUser },
-                set: { model.setHDRConfirmed?(panel.id, $0) }
-            ))
-            .toggleStyle(.switch)
-            .font(.subheadline)
 
-            if panel.isEnabled || panel.isExternallyMirrored {
-                Label("Hinweis: HDR-Renderpfad bei virtueller Spiegelung nicht verifiziert", systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
             HStack {
-                Label("HDR ✓* = Nutzeraussage, keine Signalmessung", systemImage: "checkmark.shield")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Button {
+                    model.setNativeHDR?(panel.id, panel.nativeHDRState != .on)
+                } label: {
+                    Label(panel.nativeHDRState == .on ? "HDR deaktivieren" : "HDR aktivieren",
+                          systemImage: panel.nativeHDRState == .on ? "sun.max.fill" : "sun.max")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!panel.nativeHDRCanToggle)
                 Spacer()
                 Button("HDR-Einstellungen") { openDisplays() }
                     .buttonStyle(.bordered)
+            }
+
+            Toggle("HDR jetzt und nach Start/Aufwachen automatisch aktivieren", isOn: Binding(
+                get: { HDRAutomation.enabled(for: panel.id) },
+                set: { model.setAutoHDR?(panel.id, $0) }
+            ))
+            .toggleStyle(.switch)
+            .font(.subheadline)
+            Text("Standardmäßig aus. Bei eigener Spiegelung kann das Bild kurz aussetzen; HDR-Ausgabe nach HiDPI ist nicht garantiert.")
+                .font(.caption).foregroundStyle(.secondary)
+
+            Text("HDR-Diagnose: " + panel.nativeHDRDetail)
+                .font(.caption)
+                .foregroundStyle(panel.nativeHDRState == .error ? Color.orange : Color.secondary)
+                .textSelection(.enabled)
+
+            if panel.nativeHDRState == .unsupported {
+                Label("macOS meldet für diese Bildrate keinen verfügbaren HDR-Modus.",
+                      systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if panel.isEnabled || panel.isExternallyMirrored {
+                Toggle("HDR-Schalter in macOS manuell bestätigt (nur Hinweis*)", isOn: Binding(
+                    get: { panel.hdrConfirmedByUser },
+                    set: { model.setHDRConfirmed?(panel.id, $0) }
+                ))
+                .toggleStyle(.switch)
+                Label("HDR ✓* bestätigt keine HDR-Ausgabe der virtuellen Spiegelung.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            } else {
+                Label("Experimentelle private macOS-Schnittstelle: Die Funktion kann nach Systemupdates ausfallen. Kein Root oder Deaktivieren von SIP erforderlich.",
+                      systemImage: "shield.lefthalf.filled")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
