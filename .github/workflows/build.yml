@@ -2,7 +2,7 @@ name: macOS Build & Pre-Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/native-hdr-toggle']
     tags: ['v*']
   pull_request:
     branches: [main]
