@@ -5,7 +5,9 @@ cd "$(dirname "$0")"
 for tool in python3 swiftc; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing tool: $tool" >&2; exit 1; }
 done
-bash -n build.command publish-update.command publish-github.command verify.command
+for script in build.command publish-update.command publish-github.command verify.command; do
+  bash -n "$script"
+done
 python3 tests/test_patch.py
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
