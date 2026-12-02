@@ -1,3 +1,10 @@
+## v1.1.0-beta – Direct HDR (in development)
+- Direct native HDR on/off button and menu bar action
+- Read back system HDR switch after action; report failure
+- Optional on-launch / wake HDR enable per monitor (default OFF)
+- Safety guards for native unmirrored displays, mode changes, unavailable HDR
+- Isolated ObjC helper, Swift bridge and tested integration patch
+
 # Changelog
 
 ## 1.0.0 – Source Preview (nicht als stabil getestet)
