@@ -24,6 +24,7 @@ replace_one(
     '    private let health = DisplayHealthJournal()\n',
     '''    private let health = DisplayHealthJournal()
     private var nativeHDRStates: [String: NativeHDRState] = [:]
+    private var nativeHDRDetails: [String: String] = [:]
     private var nativeHDRPollAt: [String: Date] = [:]
     private var nativeHDRPending: Set<String> = []
     private var nativeHDROperations: Set<String> = []
@@ -72,6 +73,7 @@ replace_one(
                         .contains { $0.uuid == uuid && $0.id == nativeID }
                     guard stillPresent else { return }
                     self.nativeHDRStates[uuid] = result.state
+                    self.nativeHDRDetails[uuid] = result.detail
                     self.nativeHDRPollAt[uuid] = Date()
                     self.rebuildMenu()
                 }
@@ -100,6 +102,7 @@ replace_one(
                 guard let self else { return }
                 self.nativeHDROperations.remove(uuid)
                 self.nativeHDRStates[uuid] = result.state
+                self.nativeHDRDetails[uuid] = result.detail
                 self.nativeHDRPollAt[uuid] = Date()
                 self.dashboard?.model.lastNotice = result.detail
                 self.health.record(.note, id: uuid, message:
@@ -174,6 +177,7 @@ replace_one(
     '                hdrConfirmedByUser: hdrConfirmed(for: physical),\n',
     '''                hdrConfirmedByUser: hdrConfirmed(for: physical),
                 nativeHDRState: nativeHDRState(for: physical),
+                nativeHDRDetail: (session != nil || foreignMirror) ? "HDR-Umschaltung wegen aktiver Spiegelung gesperrt" : (nativeHDRDetails[physical.uuid] ?? "HDR-Abfrage läuft …"),
                 nativeHDRCanToggle: session == nil && !foreignMirror
                     && !hidpi.pending.contains(physical.id)
                     && !nativeHDROperations.contains(physical.uuid)
