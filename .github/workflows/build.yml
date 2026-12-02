@@ -37,6 +37,7 @@ jobs:
           bash -n publish-github.command
           bash -n publish-update.command
           python3 tests/test_patch.py
+          bash verify.command
           swiftc Core/DisplayStabilityPolicy.swift tests/StabilityPolicyTests.swift -o /tmp/stability-tests
           /tmp/stability-tests
           swiftc Core/DisplayProfiles.swift tests/DisplayProfileTests.swift -o /tmp/profile-tests
