@@ -103,7 +103,21 @@ with tempfile.TemporaryDirectory() as tmp:
     disp.write_text(DISPLAYS)
     patch=subprocess.run([sys.executable,str(ROOT/'tools/patch_machidpi.py'),str(base)],capture_output=True,text=True)
     assert patch.returncode==0,(patch.stdout,patch.stderr)
+    hdr_patch=subprocess.run([sys.executable,str(ROOT/'tools/patch_native_hdr.py'),str(base)],capture_output=True,text=True)
+    assert hdr_patch.returncode==0,(hdr_patch.stdout,hdr_patch.stderr)
     a,d=app.read_text(),disp.read_text()
+    for marker in [
+        'toggleNativeHDRFromMenu(_ sender: NSMenuItem)',
+        'dashboardSetNativeHDR(uuid: String, enabled: Bool)',
+        'NativeHDRController.setEnabled(enabled, displayID: nativeID)',
+        'nativeHDRState: nativeHDRState(for: physical)',
+        'nativeHDRCanToggle: session == nil',
+        'ui.model.setNativeHDR =',
+    ]:
+        assert marker in a, marker
+    assert 'private func hdrCard(for panel: DashboardPanel)' in (ROOT/'UI/DisplayDashboard.swift').read_text()
+    assert 'model.setNativeHDR?(panel.id' in (ROOT/'UI/DisplayDashboard.swift').read_text()
+    assert 'Core/NativeHDRHelper.m' in (ROOT/'build.command').read_text()
     for marker in [
         'NSStatusItem.variableLength',
         'Stabilitätsprofil · 120 Hz',
