@@ -28,6 +28,7 @@ struct DashboardPanel: Identifiable {
     let hdrConfirmedByUser: Bool
     // Native macOS HDR switch, queried using MonitorPanel (not an HDMI HDR measurement).
     let nativeHDRState: NativeHDRState
+    let nativeHDRDetail: String
     let nativeHDRCanToggle: Bool
     let nativeModeAnalysis: String
 }
@@ -544,6 +545,11 @@ private struct DashboardView: View {
             .font(.subheadline)
             Text("Standardmäßig aus. Ohne eigene Freigabe ändert die App HDR nicht automatisch.")
                 .font(.caption).foregroundStyle(.secondary)
+
+            Text("HDR-Diagnose: " + panel.nativeHDRDetail)
+                .font(.caption)
+                .foregroundStyle(panel.nativeHDRState == .error ? Color.orange : Color.secondary)
+                .textSelection(.enabled)
 
             if panel.nativeHDRState == .unsupported {
                 Label("macOS meldet für diese Bildrate keinen verfügbaren HDR-Modus.",
