@@ -38,10 +38,11 @@ fi
 cp "$ROOT/UI/DisplayDashboard.swift" Sources/machidpi/DisplayDashboard.swift
 cp "$ROOT/Core/DisplayStabilityPolicy.swift" Sources/machidpi/DisplayStabilityPolicy.swift
 cp "$ROOT/Core/DisplayProfiles.swift" Sources/machidpi/DisplayProfiles.swift
-for module in DisplayHealth NativeDisplayEngine ProfileAutomation ReleaseVersion; do
+for module in DisplayHealth NativeDisplayEngine ProfileAutomation ReleaseVersion NativeHDRController; do
     cp "$ROOT/Core/${module}.swift" "Sources/machidpi/${module}.swift"
 done
 python3 "$ROOT/tools/patch_machidpi.py" .
+python3 "$ROOT/tools/patch_native_hdr.py" .
 
 echo 'Baue Mac Display Control (mit originalem machidpi-HiDPI-Kern) …'
 swift build -c release --arch arm64
@@ -49,6 +50,13 @@ APP="$ROOT/Mac Display Control.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
 cp "$BIN_DIR/machidpi" "$APP/Contents/MacOS/MacDisplayControl"
+# Self-contained HDR helper. Runtime-loads macOS MonitorPanel only when asked.
+# Never links a private framework at build time or modifies SIP.
+xcrun clang -fobjc-arc -O2 -Wall -x objective-c \
+    "$ROOT/Core/NativeHDRHelper.m" \
+    -framework Foundation -framework CoreGraphics \
+    -o "$APP/Contents/MacOS/mdc-hdr-helper"
+chmod 755 "$APP/Contents/MacOS/mdc-hdr-helper"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -71,6 +79,7 @@ cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE-Mac-Display-Control.txt"
 cp "$ROOT/LICENSE-machidpi.txt" "$APP/Contents/Resources/LICENSE-machidpi.txt"
 cp "$ROOT/NOTICE.md" "$APP/Contents/Resources/NOTICE.md"
 plutil -lint "$APP/Contents/Info.plist"
+codesign --force --sign - "$APP/Contents/MacOS/mdc-hdr-helper"
 codesign --force --sign - "$APP"
 codesign --verify --deep "$APP"
 
