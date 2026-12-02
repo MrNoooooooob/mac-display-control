@@ -47,6 +47,7 @@ final class DashboardModel: ObservableObject {
     var setLogin: ((Bool) -> Void)?
     var setHDRConfirmed: ((String, Bool) -> Void)?
     var setNativeHDR: ((String, Bool) -> Void)?
+    var setAutoHDR: ((String, Bool) -> Void)?
     var reload: (() -> Void)?
 
     func diagnosticText() -> String {
@@ -534,6 +535,15 @@ private struct DashboardView: View {
                 Button("HDR-Einstellungen") { openDisplays() }
                     .buttonStyle(.bordered)
             }
+
+            Toggle("HDR beim Start/Aufwachen automatisch aktivieren (nur nativ)", isOn: Binding(
+                get: { HDRAutomation.enabled(for: panel.id) },
+                set: { model.setAutoHDR?(panel.id, $0) }
+            ))
+            .toggleStyle(.switch)
+            .font(.subheadline)
+            Text("Standardmäßig aus. Ohne eigene Freigabe ändert die App HDR nicht automatisch.")
+                .font(.caption).foregroundStyle(.secondary)
 
             if panel.nativeHDRState == .unsupported {
                 Label("macOS meldet für diese Bildrate keinen verfügbaren HDR-Modus.",
