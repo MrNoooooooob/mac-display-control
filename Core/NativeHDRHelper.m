@@ -63,6 +63,10 @@ int main(int argc, const char *argv[]) {
             id allocated = ((id (*)(id, SEL))objc_msgSend)((id)cls, @selector(alloc));
             id display = ((id (*)(id, SEL, int))objc_msgSend)(allocated, init, (int)displayID);
             if (!display) return fail("Failed to open physical display", 5);
+            SEL actualDisplayID = NSSelectorFromString(@"displayID");
+            if (![display respondsToSelector:actualDisplayID] ||
+                ((int (*)(id, SEL))objc_msgSend)(display, actualDisplayID) != (int)displayID)
+                return fail("MonitorPanel display identity does not match", 5);
             BOOL supported = ((BOOL (*)(id, SEL))objc_msgSend)(display, hasHDR);
             if (!supported) { puts("unsupported"); return 0; }
             BOOL wasEnabled = ((BOOL (*)(id, SEL))objc_msgSend)(display, current);
