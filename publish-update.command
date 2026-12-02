@@ -123,7 +123,7 @@ cd "$TMP/repo"
 # Only known project paths; keep Git history and unrelated files intact.
 tar -C "$ROOT" -cf - .github .gitignore Core UI tools tests LICENSE LICENSE-machidpi.txt \
   NOTICE.md PRIVACY.md README.md CHANGELOG.md RELEASE_NOTES.md ROADMAP.md VERSION \
-  PUBLICATION.md build.command publish-github.command publish-update.command | tar -xf -
+  PUBLICATION.md build.command publish-github.command publish-update.command verify.command | tar -xf -
 
 git add -A
 if git diff --cached --quiet; then
