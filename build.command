@@ -38,7 +38,7 @@ fi
 cp "$ROOT/UI/DisplayDashboard.swift" Sources/machidpi/DisplayDashboard.swift
 cp "$ROOT/Core/DisplayStabilityPolicy.swift" Sources/machidpi/DisplayStabilityPolicy.swift
 cp "$ROOT/Core/DisplayProfiles.swift" Sources/machidpi/DisplayProfiles.swift
-for module in DisplayHealth NativeDisplayEngine ProfileAutomation ReleaseVersion NativeHDRController; do
+for module in DisplayHealth NativeDisplayEngine ProfileAutomation ReleaseVersion NativeHDRController HDRAutomation; do
     cp "$ROOT/Core/${module}.swift" "Sources/machidpi/${module}.swift"
 done
 python3 "$ROOT/tools/patch_machidpi.py" .
