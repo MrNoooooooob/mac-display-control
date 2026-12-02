@@ -66,6 +66,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>Mac Display Control</string>
 <key>CFBundleDisplayName</key><string>Mac Display Control</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundleShortVersionString</key><string>${BASE_VERSION}</string>
 <key>CFBundleVersion</key><string>${BASE_VERSION}</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 MrNoooooooob. Includes machidpi © 2026 ac50 (MIT).</string>
@@ -78,7 +79,9 @@ PLIST
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE-Mac-Display-Control.txt"
 cp "$ROOT/LICENSE-machidpi.txt" "$APP/Contents/Resources/LICENSE-machidpi.txt"
 cp "$ROOT/NOTICE.md" "$APP/Contents/Resources/NOTICE.md"
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 plutil -lint "$APP/Contents/Info.plist"
+python3 "$ROOT/tools/check_app_icon.py" "$ROOT/Resources/AppIcon.icns" --app "$APP"
 codesign --force --sign - "$APP/Contents/MacOS/mdc-hdr-helper"
 codesign --force --sign - "$APP"
 codesign --verify --deep "$APP"
@@ -87,5 +90,8 @@ echo
 printf '\033[32mMac Display Control.app erstellt: %s\033[0m\n' "$APP"
 echo 'Vor dem Start unbedingt die ursprüngliche machidpi-App beenden.'
 if [[ -z "${CI:-}" ]]; then
+    touch "$APP"
+    LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+    if [[ -x "$LSREGISTER" ]]; then "$LSREGISTER" -f "$APP" || true; fi
     open -R "$APP" || true
 fi

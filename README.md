@@ -1,5 +1,7 @@
 # Mac Display Control v1.1.0-beta · by MrNoooooooob
 
+<p align="center"><img src="Resources/AppIcon.png" width="144" alt="Mac Display Control App-Icon"></p>
+
 **© 2026 MrNoooooooob** · SwiftUI für Apple Silicon (macOS 26+) · MIT
 
 ## Neue direkte HDR-Steuerung (experimentell)

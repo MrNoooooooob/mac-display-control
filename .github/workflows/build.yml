@@ -59,6 +59,7 @@ jobs:
           test -x 'Mac Display Control.app/Contents/MacOS/MacDisplayControl'
           plutil -lint 'Mac Display Control.app/Contents/Info.plist'
           codesign --verify --deep 'Mac Display Control.app'
+          python3 tools/check_app_icon.py Resources/AppIcon.icns --app 'Mac Display Control.app'
           ditto -c -k --sequesterRsrc --keepParent 'Mac Display Control.app' "$ARCHIVE"
           test -s "$ARCHIVE"
           echo "Verified macOS asset: $ARCHIVE"

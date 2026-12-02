@@ -8,6 +8,7 @@ done
 for script in build.command publish-update.command publish-github.command verify.command; do
   bash -n "$script"
 done
+python3 tools/check_app_icon.py Resources/AppIcon.icns
 python3 tests/test_patch.py
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
