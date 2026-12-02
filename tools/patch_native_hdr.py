@@ -118,6 +118,15 @@ replace_one(
         dashboardSetNativeHDR(uuid: uuid, enabled: state == .off)
     }
 
+    private func applyAutomaticNativeHDRIfAllowed() {
+        for display in Displays.external(excluding: hidpi.virtualIDs) {
+            guard HDRAutomation.enabled(for: display.uuid) else { continue }
+            // dashboardSetNativeHDR enforces: native, unmirrored, no pending
+            // refresh or virtual session. Never change resolution/refresh.
+            dashboardSetNativeHDR(uuid: display.uuid, enabled: true)
+        }
+    }
+
     private func updateStatusBar() {
 '''
 )
@@ -152,6 +161,12 @@ replace_one(
             ui.model.setNativeHDR = { [weak self] uuid, enabled in
                 self?.dashboardSetNativeHDR(uuid: uuid, enabled: enabled)
             }
+            ui.model.setAutoHDR = { [weak self] uuid, enabled in
+                HDRAutomation.setEnabled(enabled, for: uuid)
+                self?.health.record(.note, id: uuid, message:
+                    enabled ? "HDR-Automatik aktiviert" : "HDR-Automatik deaktiviert")
+                self?.rebuildMenu()
+            }
 '''
 )
 
@@ -166,6 +181,18 @@ replace_one(
                         || nativeHDRStates[physical.uuid] == .off),
 '''
 )
+
+# Opt-in HDR on start/wake AFTER any automatic profile request has settled.
+# Two occurrences in the pinned app: launch and resume. No auto action
+# occurs if the user did not enable HDRAutomation for this display.
+auto_anchor = '            self?.applyAutomaticProfilesIfAllowed()\n'
+if s.count(auto_anchor) != 2:
+    raise SystemExit(f"HDR auto-start anchors changed ({s.count(auto_anchor)})")
+s = s.replace(auto_anchor, auto_anchor +
+    '''        DispatchQueue.main.asyncAfter(deadline: .now() + 16.0) { [weak self] in
+            self?.applyAutomaticNativeHDRIfAllowed()
+        }
+''')
 
 path.write_text(s)
 print("Integrated direct native HDR menu action, dashboard callback and readback.")
