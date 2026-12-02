@@ -118,6 +118,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'private func hdrCard(for panel: DashboardPanel)' in (ROOT/'UI/DisplayDashboard.swift').read_text()
     assert 'model.setNativeHDR?(panel.id' in (ROOT/'UI/DisplayDashboard.swift').read_text()
     assert 'Core/NativeHDRHelper.m' in (ROOT/'build.command').read_text()
+    assert 'HDRAutomation.enabled(for: display.uuid)' in a
+    assert 'ui.model.setAutoHDR =' in a
+    assert 'NativeHDRController HDRAutomation;' in (ROOT/'build.command').read_text()
     for marker in [
         'NSStatusItem.variableLength',
         'Stabilitätsprofil · 120 Hz',
