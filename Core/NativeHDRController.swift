@@ -48,9 +48,15 @@ enum NativeHDRController {
         let errors = Pipe()
         process.standardOutput = output
         process.standardError = errors
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
         do {
             try process.run()
-            process.waitUntilExit()
+            if finished.wait(timeout: .now() + 8) == .timedOut {
+                if process.isRunning { process.terminate() }
+                return NativeHDRResponse(state: .error,
+                    detail: "HDR-Hilfsprozess hat nach 8 Sekunden nicht geantwortet")
+            }
         } catch {
             return NativeHDRResponse(state: .error, detail: "HDR-Hilfsprozess konnte nicht starten: \(error.localizedDescription)")
         }
